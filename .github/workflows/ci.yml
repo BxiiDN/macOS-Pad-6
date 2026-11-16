@@ -114,6 +114,12 @@ jobs:
         run: python3 scripts/test_adreno650.py --dtb "$RUNNER_TEMP/pipa-mainline.dtb" --json adreno650-pipa.json
       - name: G6 memory window, DarwinBoot's MemoryWindow.h on the pipa memory map model
         run: python3 scripts/pipa_memory.py --dtb "$RUNNER_TEMP/pipa-mainline.dtb" --json pipa-memory.json --check
+      - name: Boot image and firmware memory map (uefi-pipa source vs board and the G6 model)
+        run: |
+          git submodule update --init --depth 1 third_party/uefi-pipa
+          python3 scripts/pipa_firmware_map.py --check --json pipa-firmware-map.json
+      - name: Root filesystem plan consistent with the IPSW image evidence (offline, nothing written)
+        run: python3 scripts/pipa_rootfs_validate.py --check --json pipa-rootfs.json
       - name: pipa panel, touch and backlight facts agree with Xiaomi's Android device tree source (pipa-t-oss)
         run: |
           python3 scripts/pipa_hw.py fetch-vendor --vendor "$RUNNER_TEMP/micode-dt"
