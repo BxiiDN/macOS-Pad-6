@@ -26,6 +26,11 @@ Board pipa format 2, kernel native pertama, dan prelink pertama dengan kernelcac
   - Adreno650: known-fail alias BO diselesaikan (`patches/adreno650/0003`, = upstream `d834731`); fork ter-compile terhadap xnu-12377 (`scripts/pipa_adreno_xnu_check.py`), 4 simbol kernel belum ada.
   - Display/touch: `PanelLink.h` (dua host DSI, DSC 1.1 rate control = Linux, varian TM/CSOT, cek reset TLMM 75 baca-saja), firmware NT36532 per varian; `pipa_hw.py` 107 fakta driver, 82 fakta vendor.
   - Audit statis tulis backlight (`tests/hw/test_backlight_audit.py`); audit alamat memori (`pipa_memory.py`).
+- Persiapan boot pertama (sesi 11; build di runner macOS dan riset sumber, tanpa uji perangkat):
+  - Rebuild generik, UFS, GPU, UFS + GPU pada input sesi 10/11, masing-masing dua build bersih identik (`docs/kernel-build.md` percobaan 26–29).
+  - `docs/boot-architecture.md`: rantai Qualcomm SM8250 dan rute ABL → BootShim → UEFI → UniXNU → DarwinBoot → XNU; `scripts/pipa_firmware_map.py` (+ test, langkah CI): image boot header v1, gzip + DTB, FD `0x9FC00000`, reservasi firmware vs model G6.
+  - `docs/firmware-acquisition.md`: prosedur baca-saja untuk peta memori dan firmware, kelas bukti DEV terpisah dari model.
+  - Root filesystem dan Metal macOS dievaluasi (`docs/boot-readiness.md`); `scripts/gpu_metal_abi_probe.py`: collection 26.5 = AGX Mac, `IOAcceleratorES` tidak ada.
 - Kesiapan uji boot pertama (sesi 10; build di runner macOS, tanpa uji perangkat; laporan `docs/boot-readiness.md`):
   - `pipa_macos26_ufs_gpu_defconfig` (`[kernel-ufs-gpu]`): storage probe-only + Adreno650 + jalur start board; compile, link, prelink, 0 import, 0 simbol tak ter-resolve; dua build dari nol dan dua run identik (`scripts/repro_compare.py`: native, link map, simbol, kernel collection). Ambang teks assert 40 untuk kernel ini (`__TEXT` muat).
   - `zzzzd-pipa-board-start.patch` (rantai 123), `package/PipaBoardStart.c`, `package/PipaGop.cpp` (presenter GOP pada frame buffer firmware), `GpuProbe.cpp` versi macOS (mode ≤ 11, tulis butuh `pipa-gpu-writes=1`), `GpuFirmware.c` (firmware dari mesin build, `__DATA_CONST`).

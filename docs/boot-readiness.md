@@ -1,8 +1,44 @@
 # Kesiapan uji boot pertama (pipa, macOS Tahoe 26.5)
 
-Diperbarui: 2026-11-12 (sesi 11: riset boot architecture, memory map, root filesystem; rebuild empat konfigurasi). Baseline sesi: `b6ada11`. Tidak ada yang di-boot, di-flash, atau dijalankan di tablet. Laporan ini memisahkan tiga hal: apa yang terbukti oleh build dan host test, apa yang sudah terintegrasi tetapi belum pernah berjalan di perangkat, dan apa yang masih menghalangi boot.
+Diperbarui: 2026-11-16 (sesi 11: riset boot architecture, memory map, root filesystem, Metal macOS; rebuild empat konfigurasi). Baseline sesi: `b6ada11`. Tidak ada yang di-boot, di-flash, atau dijalankan di tablet. Laporan ini memisahkan tiga hal: apa yang terbukti oleh build dan host test, apa yang sudah terintegrasi tetapi belum pernah berjalan di perangkat, dan apa yang masih menghalangi boot.
 
-**Kesimpulan: macOS belum siap di-boot.** Kernel untuk uji pertama (`pipa_macos26_ufs_gpu_defconfig`) sudah ter-build, ter-link, ter-prelink dan reproducible, tetapi `pacstrip`/gerbang ISA, payload dan boot image belum dibuat (ditunda atas instruksi pemilik), tidak ada root filesystem, dan jalur pemulihan Android belum diverifikasi di perangkat. Bagian 3 merincinya.
+**Kesimpulan: macOS belum siap di-boot.** Kernel untuk uji pertama (`pipa_macos26_ufs_gpu_defconfig`) sudah ter-build, ter-link, ter-prelink dan reproducible, tetapi `pacstrip`/gerbang ISA, payload dan boot image belum dibuat (tidak dikerjakan di sesi 10 maupun 11), tidak ada root filesystem, dan jalur pemulihan Android belum diverifikasi di perangkat. Bagian 3 merincinya; daftar ringkas di bawah.
+
+## Daftar komponen (sesi 11)
+
+**Siap (terbukti oleh build, host test, atau pemeriksaan statis):**
+
+- Empat konfigurasi kernel (generik, UFS, GPU, UFS + GPU): compile, link, prelink dengan kernelcache 26.5, 0 import, 0 simbol tak ter-resolve, dua build bersih identik (tabel "Rebuild sesi 11").
+- Jalur start board (`zzzzd` → `pipa_board_start`), presenter GOP macOS, Adreno650 dengan server render WindowServer, ekspor log di memori, storage probe-only.
+- Rute boot dari sumber firmware: image boot header v1 + gzip + DTB di-append, BootShim dengan header Image arm64, FD di `0x9FC00000`, area muat ABL dan frame buffer di deskriptor reserved (`scripts/pipa_firmware_map.py`, 7 cek di CI; 10 dengan submodule UniXNU).
+- Riset ABI: `NativeLegacyDisplay` (26.5 berbeda dari 27.3) dan akselerator Metal (collection 26.5 = AGX Mac; `IOAcceleratorES` tidak ada).
+
+**Belum siap (ada sebagian, perlu pekerjaan atau data perangkat):**
+
+- Fixture `NativeLegacyDisplay` 26.5 (butuh oracle collection VM 26.5), fixture `IOHIDDevice` 26.5, jalur start touch macOS, firmware NT36532 per varian.
+- Firmware GPU GMU/SQE/zap (dari partisi vendor; 0 byte di CI), plugin Metal macOS dan fixture kelas AGX/IOGPU.
+- Peta memori nyata: hanya sumber firmware (FS) dan model; pengukuran DEV belum ada (`docs/firmware-acquisition.md`).
+- Backlight: ter-compile, tidak di-link.
+
+**Benar-benar menghalangi boot pertama:**
+
+1. `pacstrip` + gerbang ISA kernel collection (kext Apple memakai instruksi PAC yang tidak ada di Cortex-A77/A55).
+2. Payload dan image boot (`PIPAESP`, firmware uefi-pipa + UniXNU + DarwinBoot): tidak dibangun.
+3. Root filesystem: tidak ada; kedua jalur mengubah `userdata`/partisi (keputusan pemilik).
+4. Pemulihan Android belum diverifikasi di perangkat oleh pemilik.
+
+Tanpa 1–2 tidak ada yang bisa dimuat; tanpa 3 kernel berhenti di panic mount root; tanpa 4 tidak boleh ada uji.
+
+## Rebuild sesi 11 (dua build bersih per konfigurasi)
+
+| Konfigurasi | Run | Kernel native | Kernel collection | `__TEXT` / sisa `__PRELINK_TEXT` | Build kedua |
+| --- | --- | --- | --- | --- | --- |
+| generik | 43176120887 | `0712c4d3…` | 135.036.928 B, `7b3bdf8e…` | `0x188000` / 42.976 | identik |
+| UFS | 43794752492 | `f55ddbfa…` | 135.102.464 B, `ff4a7b69…` | `0x190000` / 10.208 | identik |
+| GPU | 43796565179 | `02f1d5df…` | 135.135.232 B, `8697929a…` | `0x18c000` / 26.592 | identik |
+| UFS + GPU (uji pertama) | 43798338949 | `92d5a0d6…` | 135.217.152 B, `fbc82f22…` | `0x190000` / 10.208 | identik; sama dengan run sesi 10 (43170501593, 43172672651) |
+
+"Identik" = kernel native, UUID, link map, tabel simbol eksternal dan kernel collection sama byte demi byte (`scripts/repro_compare.py`). Semua: 0 import, `missing`/`stubbed` {}, 87 kext. Hash lengkap di `docs/kernel-build.md` percobaan 26–29.
 
 ## Kernel uji pertama
 
@@ -82,8 +118,8 @@ Riset dari `third_party/UniXNU/docs/concepts/userdata.md`, `porting/dual-system-
 3. **Root filesystem**: `[storage] root = "none"`, storage probe-only. Akhir boot yang diharapkan tetap panic `Failed to mount root device`. Root di `userdata` menghapus Android; butuh keputusan pemilik.
 4. **Display di bawah macOS**: hanya konsol frame buffer firmware. `NativeLegacyDisplay` butuh fixture kelas 26.5 (26.5: 473 slot vs 483, instance 6.904 vs 9.120 byte, `display_width` dan mask layer pindah; oracle VM 26.5 belum diambil; lihat `docs/display-touch.md`); dual DSI/DSC/panel tidak punya driver (MDSS tanpa clock/GDSC menyebabkan SError).
 5. **Input**: touch (GENI SPI + NT36532) dan HID belum dibangun untuk macOS (GENI SPI, protokol NT36532, `TouchProbe.cpp`, `TouchState.cpp` ter-compile terhadap xnu-12377; kurang firmware NT36532 dan jalur start macOS); HID butuh fixture `IOHIDDevice` 26.5.
-6. **GPU**: firmware GMU/SQE/zap harus disediakan dari partisi vendor tablet saat build (tidak di Git); plugin Metal macOS tidak ada.
-7. **Peta memori**: jendela 6 GiB dan tabel rentang terlarang adalah model; peta firmware uefi-pipa yang nyata belum diketahui.
+6. **GPU**: firmware GMU/SQE/zap harus disediakan dari partisi vendor tablet saat build (tidak di Git); plugin Metal macOS tidak ada. Probe collection 26.5 (`scripts/gpu_metal_abi_probe.py`): collection Mac berisi `AGXG13G` dan `AGXFirmwareKextRTBuddy64`; `IOGPUFamily` punya `IOGPUDevice` (53 slot, 288 byte) dan `IOGPU` (321 slot, 816 byte), tetapi **tidak** punya `IOAccelerator`/`IOAcceleratorES`, jadi akselerator bertahap iPadOS tidak bisa terikat. Metal macOS butuh fixture kelas IOGPU/AGX dan plugin macOS baru.
+7. **Peta memori**: sumber firmware (`MemoryMapLib.c`) sekarang dicek: semua no-map DT mainline ikut di-reserve, enam reservasi firmware tidak ada di model (termasuk bank 1 hole `0xFFC00000` dan area muat ABL `0xA0000000`), dan jendela 6 GiB jatuh di `0xffe00000` pada peta itu vs `0xc0000000` pada model. Peta UEFI nyata (bank DDR dari XBL) hanya bisa dibaca dari tablet (`docs/firmware-acquisition.md`).
 8. **Pemulihan Android belum diverifikasi** (lihat di bawah).
 
 ### Syarat pemulihan Android (belum diverifikasi; harus dicek pemilik sebelum uji)

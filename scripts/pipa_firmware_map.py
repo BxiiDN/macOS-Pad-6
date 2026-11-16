@@ -169,8 +169,11 @@ def markdown(report):
     lines = ["| Check | Result | Detail |", "| --- | --- | --- |"]
     lines += [f"| {c['check']} | {'ok' if c['ok'] else '**FAIL**'} | {c['detail']} |" for c in report["checks"]]
     w = report["window"]
-    lines += ["", f"Window ({w['size']} bytes, {w['table']} table slots): base {w['base']} on the firmware-source map, "
-              f"{w['model_base']} on the mainline-DT model. DarwinBoot picks the base from the UEFI map at boot.", ""]
+    if w["base"] == "0x0":
+        lines += ["", "Window checks skipped: MemoryWindow.h (the UniXNU submodule) is not in this checkout.", ""]
+    else:
+        lines += ["", f"Window ({w['size']} bytes, {w['table']} table slots): base {w['base']} on the firmware-source "
+                  f"map, {w['model_base']} on the mainline-DT model. DarwinBoot picks the base from the UEFI map at boot.", ""]
     lines += ["Firmware-source DDR reservations the mainline DT does not have (G6 model blind spots):", ""]
     lines += [f"- {r['base']}+{r['length']}" for r in report["firmware_only_reservations"]] or ["- none"]
     return "\n".join(lines) + "\n"

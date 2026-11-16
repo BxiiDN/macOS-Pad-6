@@ -2,7 +2,7 @@
 
 Untuk sesi berikutnya. Baca ini dulu; jangan ulangi riset atau langkah yang sudah tercatat di sini.
 
-Diperbarui: 2026-11-12 (sesi 10: kernel uji pertama UFS + Adreno650, jalur start board, presenter, WindowServer, riset ABI display; baseline sesi `b6ada11`). Laporan kesiapan boot: [boot-readiness.md](boot-readiness.md). Laporan kesiapan: [kernel-integration.md](kernel-integration.md). Cabang kerja: `board-migration-wip` (PR #1 ke `main`). `main` tidak diubah sejak `5b89722`.
+Diperbarui: 2026-11-16 (sesi 11: riset boot architecture Qualcomm, peta memori dari sumber firmware, root filesystem, Metal macOS; rebuild empat konfigurasi; baseline sesi `f21d71b`). Sesi 10: kernel uji pertama, jalur start board, presenter, WindowServer. Laporan kesiapan boot: [boot-readiness.md](boot-readiness.md). Laporan kesiapan: [kernel-integration.md](kernel-integration.md). Cabang kerja: `board-migration-wip` (PR #1 ke `main`). `main` tidak diubah sejak `5b89722`.
 
 ## Target (tetap)
 
@@ -20,6 +20,8 @@ macOS Tahoe **26.5 (25F71)**, XNU **12377.121.6** (`ac9718fb1af6`), Xiaomi Pad 6
 | Prelink dengan kernelcache 26.5 | **berhasil**: `MH_FILESET` arm64e 135.036.928 byte, 0 import | percobaan 9–12 |
 | **Kernel dengan storage UFS** (`pipa_macos26_ufs_defconfig`) | **compile + link + prelink berhasil** (input sesi 9: lihat baris revalidasi; sesi 8: native `6955fd3c…`, kernel collection `9465acd4…`), 0 import, `missing`/`stubbed` {}, sisa `__PRELINK_TEXT` 10.208 byte | `docs/kernel-build.md` percobaan 15, 20 |
 | **Kernel dengan Adreno650** (`pipa_macos26_gpu_defconfig`) | **compile + link + prelink berhasil**, reproducible: native `4a6cd55e…`, kernel collection `02de1343…` 135.118.848 byte, 0 import, `missing`/`stubbed` {}, 31 anggota arsip ter-link, 0 simbol tak ter-resolve, `__TEXT` tetap `0x188000` (sisa 42.976 byte) | `docs/kernel-build.md` percobaan 17–18, 21 |
+| **Rebuild sesi 11** (input sesi 10/11, rantai 123) | keempat konfigurasi lulus, build kedua identik: generik `0712c4d3…` / KC `7b3bdf8e…`; UFS `f55ddbfa…` / KC `ff4a7b69…`; GPU `02f1d5df…` / KC `8697929a…`; UFS + GPU `92d5a0d6…` / KC `fbc82f22…` (sama dengan sesi 10, tiga run) | `docs/kernel-build.md` percobaan 26–29 |
+| Boot architecture | rute ABL → BootShim → UEFI → UniXNU → DarwinBoot → XNU dari sumber; `scripts/pipa_firmware_map.py` (header v1, gzip + DTB, FD `0x9FC00000`, reservasi firmware vs model) | `docs/boot-architecture.md` |
 | Revalidasi kernel generik dan UFS (input sesi 9) | generik: native `f1fc02b0…`, kernel collection `52795685…` 135.036.928 byte, sisa `__PRELINK_TEXT` 42.976; UFS: native `9d5e23ee…`, kernel collection `a951ff56…` 135.102.464 byte, sisa 10.208; keduanya 0 import, `missing`/`stubbed` {}, build kedua identik | percobaan 19–20 |
 | **Kernel uji pertama** (`pipa_macos26_ufs_gpu_defconfig`, `[kernel-ufs-gpu]`) | **compile + link + prelink berhasil**; native `92d5a0d6…`, kernel collection `fbc82f22…` 135.217.152 byte, 0 import, `missing`/`stubbed` {}; storage 12, Adreno650 29, libPipaGpu 6 anggota; build kedua **dan** run kedua identik (native, UUID, link map, simbol, kernel collection); `__TEXT` `0x190000` (sisa 10.208) dengan ambang assert 40 | `docs/kernel-build.md` percobaan 22–25 |
 | Jalur start board | `zzzzd` (rantai 123): `bsd_init` → `pipa_board_start` → presenter GOP (`pipa-gop=1`) lalu GPU (`pipa-gpu=<1..11>`, tulis butuh `pipa-gpu-writes=1`); dicek dari `bsd_init.o` | percobaan 24 |
@@ -74,6 +76,8 @@ Log job dibaca lewat `gh api repos/BxiiDN/macOS-Pad-6/actions/jobs/<id>/logs` (u
 
 ## Kendala yang ditemukan
 
+- **Sesi 11**: push saat run kernel masih antre membatalkan run itu (dua rebuild batal); jalankan rebuild satu per satu tanpa push di antaranya. Peta memori sumber firmware punya enam reservasi yang tidak ada di model G6 (bank 1 hole `0xFFC00000`, area muat ABL `0xA0000000+256 MiB`, …) dan memindah basis jendela ke `0xffe00000`. Collection 26.5 adalah Mac AGX: `IOAcceleratorES` tidak ada, jadi akselerator Metal iPadOS tidak bisa dipakai. Root filesystem: kedua jalur (tulis `userdata`, partisi `unixnu`) mengubah data/partisi. `pacstrip`/gerbang ISA dan payload tidak dikerjakan di sesi 10 dan 11.
+
 - **Sesi 10**: kernel gabungan semula `__TEXT` `0x194000` (kurang `0x10c0`): GpuProbe/presenter menambah ±6,4 KB; diatasi `-DMACH_ASSERT_EXPR_MAX=40` hanya untuk kernel itu. String board tidak boleh dipindah ke `__DATA_CONST`: os_log membuang format di luar `__TEXT` image. `nm -g` tidak melihat definisi kernel yang hidden (`___ubsan_handle_add_overflow_minimal`): cek simbol memakai `nm -PU`. `-Wextra` setelah relaksasi menyalakan lagi `-Wreorder-init-list` (makro `IOMallocType`).
 - **Display 26.5**: semua simbol fixture `NativeLegacyDisplay` ada, tetapi tata letak berbeda dari 27.3 (473 slot vs 483, instance 6.904 vs 9.120, `display_width` dan mask layer pindah); fixture 26.5 butuh collection VM 26.5 sebagai oracle dan tinjauan peran slot. HID sama: fixture `IOHIDDevice` 26.5.
 - **Touch**: GENI SPI, NT36532, `TouchProbe.cpp`, `TouchState.cpp` ter-compile terhadap xnu-12377; kurang firmware NT36532 (di luar Git) dan jalur start macOS.
@@ -113,13 +117,13 @@ Log job dibaca lewat `gh api repos/BxiiDN/macOS-Pad-6/actions/jobs/<id>/logs` (u
 
 ## Langkah berikutnya, berurutan
 
-Rincian per kategori ada di [boot-readiness.md](boot-readiness.md). Urutan yang aman:
+Daftar siap / belum siap / menghalangi ada di [boot-readiness.md](boot-readiness.md#daftar-komponen-sesi-11).
 
-1. (Ditunda atas instruksi pemilik) `pacstrip` + gerbang ISA pada kernel collection `pipa_macos26_ufs_gpu_defconfig`, lalu payload dan boot image. Tanpa ini tidak ada yang bisa di-boot.
-2. Pemilik memverifikasi pemulihan Android **sebelum** uji: unlock, `fastboot boot` (RAM saja) diterima, kombinasi tombol kembali ke fastboot, Android boot normal, cadangan partisi kritis.
-3. Uji pertama hanya oleh pemilik, bertahap: tanpa argumen board (harapan: panic mount root di konsol); lalu `pipa-gop=1`; lalu `native-source-storage=1 native-ufs-probe=2`; lalu `pipa-gpu=1`. Mode GPU yang menulis (`pipa-gpu-writes=1`) hanya setelah itu, dan butuh firmware dari partisi vendor.
-4. Display: ambil collection VM 26.5 di runner, jalankan `gen-board-abi.py`, tinjau peran slot dan offset; tambahkan build 25F71 ke `build-gop-legacy-display-27.py`.
-5. Touch/HID: jalur start macOS untuk `TouchProbe.cpp`, firmware NT36532 per varian, fixture `IOHIDDevice` 26.5.
-6. Bangun ulang kernel generik, UFS dan GPU tunggal pada input sesi 10 (`[kernel-prelink] [kernel-repro]` per konfigurasi).
-7. Kirim `patches/unixnu/0001`–`0004`, `patches/adreno650/` (termasuk `0004`), `patches/shengufs/`, `patches/gopframebuffer/` ke upstream.
-8. Gabungkan PR #1 ke `main` hanya atas keputusan pemilik repo.
+1. Penghalang boot yang tersisa di sisi host: `pacstrip` + gerbang ISA kernel collection, lalu payload dan image boot. Belum dikerjakan.
+2. Pemilik memverifikasi pemulihan Android **sebelum** uji apa pun (unlock, `fastboot boot` RAM saja, kombinasi tombol ke fastboot, Android boot normal, cadangan partisi kritis).
+3. Data perangkat, baca saja (`docs/firmware-acquisition.md`): peta memori UEFI dari log ramoops, firmware GPU dan touch dari partisi vendor, identitas panel. Simpan sebagai kelas DEV, terpisah dari model.
+4. Root filesystem: keputusan pemilik (menulis `userdata` menghapus Android; partisi `unixnu` mengubah GPT). Sampai itu, akhir boot = panic mount root.
+5. Display: oracle collection VM 26.5 → `gen-board-abi.py` → fixture `NativeLegacyDisplay` 25F71, tinjau slot dan offset.
+6. Input: fixture `IOHIDDevice` 26.5, jalur start touch macOS, firmware NT36532 per varian.
+7. GPU: firmware dari partisi vendor; fixture kelas `IOGPU`/AGX 26.5 dan plugin Metal macOS (jalur iPadOS `IOAcceleratorES` tidak berlaku).
+8. Kirim patch ke upstream; gabungkan PR #1 ke `main` hanya atas keputusan pemilik.

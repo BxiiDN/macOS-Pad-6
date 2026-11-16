@@ -392,3 +392,20 @@ Penghematan `__TEXT`: GpuProbe dan presenter menambah ±6,4 KB string dan konsta
 Riset di run yang sama: `legacy_display_abi_probe.py` (lihat `docs/display-touch.md`) dan evaluasi compile touch (GENI SPI, NT36532, `TouchProbe.cpp`, `TouchState.cpp`: ter-compile; kurang `native_touch_firmware[_size]`).
 
 Kernel generik, UFS dan GPU tunggal belum dibangun ulang dengan input sesi 10 (rantai 123 menggeser nomor baris `bsd_init.c`, jadi hash-nya akan berubah walau kodenya tidak).
+
+## Sesi 11: rebuild empat konfigurasi pada input sesi 10/11
+
+Input kernel sama untuk keempatnya (commit input terakhir `d8362c3`: rantai 123, `zzzzd`, `patches/adreno650/0004`). Setiap run: `[kernel-prelink] [kernel-repro]`, yaitu build dari nol, prelink, build kedua dari nol di tempat yang sama, prelink kedua, lalu `scripts/repro_compare.py` (kernel native, UUID, link map, tabel simbol eksternal, kernel collection). Setiap run juga menjalankan `pipa_firmware_map.py --check` (7 cek sumber firmware; cek jendela dilewati karena submodule UniXNU repo tidak di-checkout di job ini), probe ABI display dan probe akselerator Metal.
+
+Catatan workflow: push ke cabang saat sebuah run kernel masih **antre** membatalkan run yang antre itu (grup concurrency menyimpan satu run berjalan + satu antre). Run 43176646647 (UFS, `475a135`) dan 43177019370 (GPU, `333ed8b`) batal karena itu; keduanya diulang satu per satu tanpa push di antaranya.
+
+| Percobaan | Konfigurasi | Run | Commit | Kernel native | UUID | Kernel collection | Link map | Simbol eks. | `__TEXT` / sisa | Build kedua |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 26 | generik | [43176120887](https://github.com/BxiiDN/macOS-Pad-6/actions/runs/43176120887) | `0232754` | 25.048.584 B, `0712c4d32d3c6f685cc3ff0e1bde4042e287fcb1d1c03fcf1dbf4b00c2917680` | `da8f8fe4d20c36e9b700d9bbb51cbcad` | 135.036.928 B, `7b3bdf8ee50849ecdd293cd5b124d284186646218c51466312e5a77efe1edf27` | 9.450.360 B | 25.451 | `0x188000` / 42.976 | identik |
+| 27 | UFS | [43794752492](https://github.com/BxiiDN/macOS-Pad-6/actions/runs/43794752492) | `b3b789b` | 25.200.784 B, `f55ddbfa2dffe9d445b7aef53159f398884ea9a2fcecf31edbea4c392dfc9012` | `879f643f1dee3cd09779c1442239938b` | 135.102.464 B, `ff4a7b69bf75808383968be3783f86e55b3204c635c0d5f767538215b46648f1` | 9.499.596 B | 25.661 | `0x190000` / 10.208 | identik |
+| 28 | GPU | [43796565179](https://github.com/BxiiDN/macOS-Pad-6/actions/runs/43796565179) | `5c9a249` | 25.329.352 B, `02f1d5df96a9a09bbd63c0c9174e94d31a1390802c19323d3e5bbec1c89c70ea` | `4b87e3cf5dbf3302b5d6176975c0aecb` | 135.135.232 B, `8697929a2a628977f842cbbee9fd787776e86dddbdd4d13ea288686d94257cb0` | 9.521.443 B | 25.868 | `0x18c000` / 26.592 | identik |
+| 29 | UFS + GPU | [43798338949](https://github.com/BxiiDN/macOS-Pad-6/actions/runs/43798338949) | `b83a5af` | 25.479.080 B, `92d5a0d62f4cbb224d2b3fc7a14c39c221ef3f2adaef09a4a153ded158c7c887` | `e39686803a0d3a78a1877eca9976b1a5` | 135.217.152 B, `fbc82f2247ea5c2026759db4e67f908b7567755d5fbb6f7a68238e2c74db7671` | 9.528.859 B | 26.078 | `0x190000` / 10.208 | identik; = percobaan 24–25 (run ketiga, hash sama) |
+
+Semua: 0 import chained fixup, `missing`/`stubbed` {}, `mapping_complete` true, 87 kext. Anggota arsip di link map sesuai defconfig: generik 0/0/0, UFS storage 12, GPU Adreno650 29 + libPipaGpu 6, UFS + GPU 12 + 29 + 6. GPU dan UFS + GPU: 419 simbol dari kedua arsip GPU, 0 tak terdefinisi; `bsd_init.o` memanggil `pipa_board_start`; `NativeAdrenoPublish.cpp` dikompilasi dengan `-DNATIVE_ADRENO_RENDER_SERVER="WindowServer"`; firmware GPU 0 byte. Kernel GPU tunggal kini `__TEXT` `0x18c000` (sesi 9: `0x188000`) karena `GpuProbe.cpp` dan presenter ikut di `libPipaGpu.a`.
+
+Probe di run yang sama: display (473 slot `IOMobileFramebufferLegacy`, instance 6.904; 27.3: 483 / 9.120; offset berbeda) dan akselerator Metal (collection berisi `AGXG13G`, `AGXFirmwareKextRTBuddy64`, `IOGPUFamily` dengan `IOGPUDevice` 53 slot / 288 B dan `IOGPU` 321 slot / 816 B; tanpa `IOAccelerator` dan `IOAcceleratorES`).
