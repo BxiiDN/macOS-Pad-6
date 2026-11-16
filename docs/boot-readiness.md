@@ -1,6 +1,18 @@
 # Kesiapan uji boot pertama (pipa, macOS Tahoe 26.5)
 
-Diperbarui: 2026-11-16 (sesi 11: riset boot architecture, memory map, root filesystem, Metal macOS; rebuild empat konfigurasi). Baseline sesi: `b6ada11`. Tidak ada yang di-boot, di-flash, atau dijalankan di tablet. Laporan ini memisahkan tiga hal: apa yang terbukti oleh build dan host test, apa yang sudah terintegrasi tetapi belum pernah berjalan di perangkat, dan apa yang masih menghalangi boot.
+Diperbarui: 2026-11-16 (sesi 12: audit alat ISA/payload yang ada, validator root filesystem offline, test; lanjutan sesi 11).
+
+## Audit alat yang ada (sesi 12)
+
+Poin PAC/ISA dan payload dikerjakan di tingkat audit dan pengujian offline atas alat yang **sudah ada** di repo; tidak ada mesin transformasi instruksi baru yang ditulis sesi ini.
+
+| Area | Alat | Status audit | Bukti |
+| --- | --- | --- | --- |
+| ISA/PAC | `tools/isa/` (`audit.py`, `pacstrip.py`, `scan.c`, `features.py`, `gen_rules.py`, `macho.py`) | ada; 23 test lulus; gerbang ISA statis (`gen_rules --check`) konsisten (`rules.h` up to date) | `tests/isa` (23), CI `ci.yml` |
+| Payload / boot image | UniXNU `scripts/unixnu/bootimg.py`, `payload.py`; `third_party/uefi-pipa` BootShim | builder ada dan memverifikasi header shim ARM64 (`base`, shim+FD) lalu round-trip unpack; parameter image divalidasi statis oleh `pipa_firmware_map.py` | `scripts/pipa_firmware_map.py` (CI) |
+
+Membangun `boot.img` nyata butuh firmware volume EDK II + DTB terkompilasi (toolchain Mu-Silicium), yang tidak ada di container offline ini; jadi yang diverifikasi offline adalah **struktur dan parameter**, bukan artefak jadi.
+ Baseline sesi: `b6ada11`. Tidak ada yang di-boot, di-flash, atau dijalankan di tablet. Laporan ini memisahkan tiga hal: apa yang terbukti oleh build dan host test, apa yang sudah terintegrasi tetapi belum pernah berjalan di perangkat, dan apa yang masih menghalangi boot.
 
 **Kesimpulan: macOS belum siap di-boot.** Kernel untuk uji pertama (`pipa_macos26_ufs_gpu_defconfig`) sudah ter-build, ter-link, ter-prelink dan reproducible, tetapi `pacstrip`/gerbang ISA, payload dan boot image belum dibuat (tidak dikerjakan di sesi 10 maupun 11), tidak ada root filesystem, dan jalur pemulihan Android belum diverifikasi di perangkat. Bagian 3 merincinya; daftar ringkas di bawah.
 
@@ -81,7 +93,9 @@ Tanpa argumen boot board apa pun (board.toml tidak memberikannya), kernel ini be
 | Ekspor log | `BootLogExportTests.c` (kontrak in-order, memori, tanpa storage) |
 | Server render per OS | `patches/adreno650/0004`; test patch; flag compile di runner |
 | Display ABI 26.5 diukur | `legacy_display_abi_probe.py` (run 43168676072, 43170501593): semua simbol fixture ada; 473 slot, instance 6.904, offset berpindah |
-| Host test | 149 unit test Python (1 dilewati), 14 host test C paket board |
+| Rencana root filesystem konsisten dengan evidence IPSW | `scripts/pipa_rootfs_validate.py --check` (15 cek: UUID/hash OS/SystemOS/App, root-match, kapasitas userdata, layout manifest); `tests/hw/test_rootfs_validate.py` |
+| Peta boot/memory sumber firmware | `scripts/pipa_firmware_map.py --check` (header v1, gzip+DTB, FD, reservasi vs model); `tests/hw/test_firmware_map.py` |
+| Host test | 158 unit test Python (1 dilewati), 14 host test C paket board |
 
 ## 2. Terintegrasi, belum diuji di perangkat
 

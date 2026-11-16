@@ -26,6 +26,9 @@ Board pipa format 2, kernel native pertama, dan prelink pertama dengan kernelcac
   - Adreno650: known-fail alias BO diselesaikan (`patches/adreno650/0003`, = upstream `d834731`); fork ter-compile terhadap xnu-12377 (`scripts/pipa_adreno_xnu_check.py`), 4 simbol kernel belum ada.
   - Display/touch: `PanelLink.h` (dua host DSI, DSC 1.1 rate control = Linux, varian TM/CSOT, cek reset TLMM 75 baca-saja), firmware NT36532 per varian; `pipa_hw.py` 107 fakta driver, 82 fakta vendor.
   - Audit statis tulis backlight (`tests/hw/test_backlight_audit.py`); audit alamat memori (`pipa_memory.py`).
+- Verifikasi offline lanjutan (sesi 12; tanpa uji perangkat):
+  - `scripts/pipa_rootfs_validate.py` (+ test, langkah CI): rencana root filesystem macOS 26.5 konsisten dengan evidence IPSW — UUID dan hash OS/SystemOS/App, root-matching, kapasitas userdata, layout manifest SHNGROOT; read-only, root tetap `none`.
+  - Audit alat ISA/PAC dan payload yang ada: 23 test `tools/isa` lulus, gerbang ISA statis (`gen_rules --check`) konsisten; builder boot image UniXNU memverifikasi header shim ARM64 dan round-trip. `pipa_firmware_map.py --check` kini juga berjalan di CI.
 - Persiapan boot pertama (sesi 11; build di runner macOS dan riset sumber, tanpa uji perangkat):
   - Rebuild generik, UFS, GPU, UFS + GPU pada input sesi 10/11, masing-masing dua build bersih identik (`docs/kernel-build.md` percobaan 26–29).
   - `docs/boot-architecture.md`: rantai Qualcomm SM8250 dan rute ABL → BootShim → UEFI → UniXNU → DarwinBoot → XNU; `scripts/pipa_firmware_map.py` (+ test, langkah CI): image boot header v1, gzip + DTB, FD `0x9FC00000`, reservasi firmware vs model G6.
